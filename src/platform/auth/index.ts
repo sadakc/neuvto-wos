@@ -7,6 +7,7 @@
  */
 
 export { requestOtp, verifyOtp, signOut } from "./otp";
+export { confirmEmailChange, finishEmailChange } from "./emailChange";
 export {
   getUserId,
   getCurrentUser,

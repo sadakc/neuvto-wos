@@ -115,7 +115,7 @@ begin
   -- Other suites leave records behind; count from here, not from zero.
   drafts0 := (pg_temp.lc_json(hema, 'select public.employee_admin_overview()') ->> 'drafts')::int;
   d := (pg_temp.lc_json(hema, format($q$select to_jsonb(public.employee_create_draft(jsonb_build_object(
-    'fullName','Nisha Rao','email','Nisha.Rao@acme.test','phone','+91 90000 11111',
+    'fullName','Nisha Rao','email','Nisha.Rao@acme.test','phone','9000011111',
     'joinedDate','2026-11-01','departmentId',%L,'managerId',%L)))$q$, ops, mark)) #>> '{}')::uuid;
   perform pg_temp.lc_refused('the same email twice as drafts is refused', hema,
     $q$select public.employee_create_draft('{"fullName":"Y","email":"nisha.rao@acme.test"}')$q$, 'ALREADY_A_DRAFT');

@@ -4148,6 +4148,11 @@ export type Database = {
           weekly_off: number[]
         }[]
       }
+      email_change_finish: { Args: never; Returns: Json }
+      employee_cancel_email_change: {
+        Args: { _employee_id: string }
+        Returns: undefined
+      }
       employee_card: { Args: { _employee_id?: string }; Returns: Json }
       employee_card_views_list: {
         Args: { _employee_id: string }
@@ -4420,6 +4425,10 @@ export type Database = {
       employee_request_change: {
         Args: { _details: string; _employee_id: string; _section: string }
         Returns: string
+      }
+      employee_request_email_change: {
+        Args: { _email: string; _employee_id: string }
+        Returns: Json
       }
       employee_require_admin: {
         Args: { _employee_id: string }

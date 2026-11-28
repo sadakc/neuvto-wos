@@ -159,36 +159,57 @@ describe("each panel's button is in its own header, and says Add or Edit", () =>
 });
 
 describe("a field that breaks a rule says so under itself", () => {
-  it("refuses an 11-digit alternate mobile, then saves it fixed", async () => {
+  it("stops a mobile at 10 digits, still says what is wrong, then saves it fixed", async () => {
     const u = user();
     // With a mobile on record, which the company requires (D107).
     render(<EmployeeCardView card={{ ...admin, mobile: "9845011100" }} />);
     await u.click(screen.getByTestId("edit-contact"));
     const editor = screen.getByTestId("editor-contact");
+    // Every phone box on the card stops at ten, on the number keypad (D125).
+    for (const label of ["Mobile", "Alternate mobile"]) {
+      expect(within(editor).getByLabelText(label)).toHaveAttribute("maxlength", "10");
+      expect(within(editor).getByLabelText(label)).toHaveAttribute("inputmode", "numeric");
+    }
     const alt = within(editor).getByLabelText("Alternate mobile");
     await u.clear(alt);
+    // An eleventh digit goes nowhere.
     await u.type(alt, "34654365465");
+    expect(alt).toHaveValue("3465436546");
     await u.click(screen.getByTestId("save-contact"));
     expect(alt).toHaveAttribute("aria-invalid", "true");
-    expect(within(editor).getByRole("alert")).toHaveTextContent(
-      "A mobile number has 10 digits; this has 11.",
-    );
-    expect(api.updateEmployee).not.toHaveBeenCalled();
-
-    // Sada's case (D104): cut to ten digits, still refused, because no Indian
-    // mobile starts with a 3. The message says that now, not "10 digits" again.
-    await u.type(alt, "{Backspace}");
+    // Sada's case (D104): ten digits, still refused, because no Indian mobile
+    // starts with a 3, and the message says so.
     expect(within(editor).getByRole("alert")).toHaveTextContent(
       "An Indian mobile number starts with 6, 7, 8 or 9.",
     );
+    expect(api.updateEmployee).not.toHaveBeenCalled();
+
+    await u.type(alt, "{Backspace}");
+    expect(within(editor).getByRole("alert")).toHaveTextContent(
+      "A mobile number has 10 digits; this has 9.",
+    );
+    await u.clear(alt);
+    await u.type(alt, "+91987654");
     await u.click(screen.getByTestId("save-contact"));
+    expect(within(editor).getByRole("alert")).toHaveTextContent(
+      "Digits only: the 10-digit mobile number, without +91 or spaces.",
+    );
     expect(api.updateEmployee).not.toHaveBeenCalled();
 
     await u.clear(alt);
-    await u.type(alt, "98765 43210");
+    await u.type(alt, "9876543210");
     expect(within(editor).queryByRole("alert")).toBeNull();
     await u.click(screen.getByTestId("save-contact"));
-    expect(api.updateEmployee).toHaveBeenCalledWith(admin.id, { alternateMobile: "98765 43210" });
+    expect(api.updateEmployee).toHaveBeenCalledWith(admin.id, { alternateMobile: "9876543210" });
+  });
+
+  it("stops the emergency contact's phone at 10 digits too", async () => {
+    const u = user();
+    render(<EmployeeCardView card={empty} />);
+    await u.click(screen.getByTestId("edit-emergency"));
+    const phone = within(screen.getByTestId("editor-emergency")).getByLabelText("Phone");
+    expect(phone).toHaveAttribute("maxlength", "10");
+    expect(phone).toHaveAttribute("inputmode", "numeric");
   });
 
   it("refuses digits in a name and a relation, and a name emptied", async () => {
@@ -268,9 +289,9 @@ describe("a field that breaks a rule says so under itself", () => {
     await u.click(screen.getByTestId("edit-contact"));
     const contact = screen.getByTestId("editor-contact");
     await u.clear(within(contact).getByLabelText("Mobile"));
-    await u.type(within(contact).getByLabelText("Mobile"), "+91 99999 00001");
+    await u.type(within(contact).getByLabelText("Mobile"), "9999900001");
     await u.click(screen.getByTestId("save-contact"));
-    expect(api.updateEmployee).toHaveBeenCalledWith(empty.id, { mobile: "+91 99999 00001" });
+    expect(api.updateEmployee).toHaveBeenCalledWith(empty.id, { mobile: "9999900001" });
 
     await openTab("Personal");
     await u.click(screen.getByTestId("edit-identity"));

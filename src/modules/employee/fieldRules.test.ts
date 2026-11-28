@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { employeeErrorMessage } from "./contracts";
-import { aadhaarIsValid, checkField, FIELD_RULES, RULE_MESSAGES } from "./fieldRules";
+import { aadhaarIsValid, checkField, FIELD_RULES, LIMITS, RULE_MESSAGES } from "./fieldRules";
 
 /**
  * The field rules (D103). The same values the SQL suite tries against the
@@ -18,31 +18,26 @@ const bad = (rule: keyof typeof FIELD_RULES, ...values: string[]) =>
   );
 
 describe("each rule, the right way and the wrong ways", () => {
-  it("a phone: ten digits, +91 and ten, or another country code with 8 to 15", () => {
-    ok("phone", "9876543210", "+91 98765 43210", "98765-43210", "(+91) 98765 43210");
-    ok("phone", "+971 50 123 4567", "+1 415 555 0100");
+  // Indian mobiles only, ten digits and nothing else (Sada, 28 Nov 2026: "I'm
+  // not willing to take this module outside of India"). The box stops at ten.
+  it("a phone: ten digits opening 6, 7, 8 or 9, and nothing else", () => {
+    ok("phone", "9876543210", "6000000000", "7999999999");
     // Every way of being wrong is named (D104), so a fix that is still wrong
     // is never told the same thing as before.
     const said = (v: string) => checkField("phone", v);
-    expect(said("34654365465")).toBe("A mobile number has 10 digits; this has 11.");
     expect(said("987654321")).toBe("A mobile number has 10 digits; this has 9.");
-    expect(said("3465436546")).toBe(
-      "An Indian mobile number starts with 6, 7, 8 or 9. For another country, start with + and its code.",
-    );
-    expect(said("5876543210")).toContain("starts with 6, 7, 8 or 9");
-    expect(said("09876543210")).toBe(
-      "Leave out the 0 at the start: a mobile number has 10 digits.",
-    );
-    expect(said("+91 5876543210")).toBe("An Indian mobile number starts with 6, 7, 8 or 9.");
-    expect(said("+91 98765 432101")).toBe("After +91 a mobile number has 10 digits; this has 11.");
-    for (const v of ["abc9876543", "98765 4321x", "98765.43210", "+"]) {
-      expect(said(v), v).toBe(
-        "Digits only. Spaces, dashes and brackets are fine; letters and other symbols aren't.",
-      );
+    expect(said("98765")).toBe("A mobile number has 10 digits; this has 5.");
+    expect(said("34654365465")).toBe("A mobile number has 10 digits; this has 11.");
+    expect(said("3465436546")).toBe("An Indian mobile number starts with 6, 7, 8 or 9.");
+    expect(said("5876543210")).toBe("An Indian mobile number starts with 6, 7, 8 or 9.");
+    expect(said("0987654321")).toBe("An Indian mobile number starts with 6, 7, 8 or 9.");
+    for (const v of ["+919876543", "98765 4321", "98765-4321", "abc9876543", "(98765)432"]) {
+      expect(said(v), v).toBe("Digits only: the 10-digit mobile number, without +91 or spaces.");
     }
-    expect(said("+1234567")).toBe(
-      "After + comes the country code and the number: 8 to 15 digits in all.",
+    expect(FIELD_RULES.phone.message).toBe(
+      "Enter the 10-digit mobile number: digits only, starting with 6, 7, 8 or 9.",
     );
+    expect(LIMITS.phone).toBe(10);
   });
 
   it("a name: letters in any script, spaces and . ' -", () => {

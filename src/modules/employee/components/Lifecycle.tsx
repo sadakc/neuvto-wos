@@ -324,9 +324,10 @@ export default function AddEmployee() {
           <label className="min-w-0 text-sm">
             <span className={eyebrow}>Mobile</span>
             <input
-              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
               data-testid="add-phone"
-              maxLength={20}
+              maxLength={LIMITS.phone}
               value={v.phone}
               onChange={(e) => change("phone", e.target.value)}
               {...invalid("phone")}
@@ -587,9 +588,9 @@ export function DraftEditor({
           label: "Mobile",
           current: card.mobile,
           clearable: true,
-          inputMode: "tel",
+          inputMode: "numeric",
           rule: "phone",
-          maxLength: 20,
+          maxLength: LIMITS.phone,
         },
         {
           key: "joinedDate",

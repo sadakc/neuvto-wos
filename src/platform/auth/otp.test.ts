@@ -21,10 +21,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({
   signInWithOtp: vi.fn(),
+  // D125: no email change waiting for any address these tests use.
+  invoke: vi.fn(async () => ({ data: { sent: false }, error: null })),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: { signInWithOtp: h.signInWithOtp } },
+  supabase: { auth: { signInWithOtp: h.signInWithOtp }, functions: { invoke: h.invoke } },
 }));
 
 import { requestOtp } from "./otp";
@@ -100,6 +102,6 @@ describe("an unregistered address is told so", () => {
   });
 
   it("lets a registered address through untouched", async () => {
-    await expect(requestOtp({ email: "alice.admin@acme.test" })).resolves.toBeUndefined();
+    await expect(requestOtp({ email: "alice.admin@acme.test" })).resolves.toBe("sign_in");
   });
 });

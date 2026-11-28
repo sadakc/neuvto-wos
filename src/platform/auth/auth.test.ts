@@ -27,15 +27,15 @@ describe("PhoneInput — India only, by decision", () => {
     // All four are one person. The point of the test is the right-hand side:
     // they must come out identical, or the uniqueness index on
     // phone_normalized is comparing three different strings for one human.
-    for (const typed of ["9876543210", "+919876543210", "+91 98765 43210", "09876543210"]) {
-      expect(PhoneInput.parse(typed)).toBe("+919876543210");
+    for (const typed of ["9876543210", "9876543210", "+91 98765 43210", "09876543210"]) {
+      expect(PhoneInput.parse(typed)).toBe("9876543210");
     }
   });
 
   it("strips the separators people actually type", () => {
-    expect(PhoneInput.parse("(98765) 43210")).toBe("+919876543210");
-    expect(PhoneInput.parse("98765-43210")).toBe("+919876543210");
-    expect(PhoneInput.parse("  +91 98765 43210  ")).toBe("+919876543210");
+    expect(PhoneInput.parse("(98765) 43210")).toBe("9876543210");
+    expect(PhoneInput.parse("98765-43210")).toBe("9876543210");
+    expect(PhoneInput.parse("  +91 98765 43210  ")).toBe("9876543210");
   });
 
   it("refuses letters", () => {
@@ -57,7 +57,7 @@ describe("PhoneInput — India only, by decision", () => {
     // reach a person — and to carry a phone OTP when D8 lands.
     expect(() => PhoneInput.parse("1234567890")).toThrow();
     expect(() => PhoneInput.parse("5876543210")).toThrow();
-    expect(PhoneInput.parse("6876543210")).toBe("+916876543210");
+    expect(PhoneInput.parse("6876543210")).toBe("6876543210");
   });
 
   it("refuses a foreign number, which is the whole point of this round", () => {

@@ -39,6 +39,27 @@ import { leavingFor } from "./return-to";
  */
 
 const TICK_MS = 15_000;
+/**
+ * D125. How often, at most, the sign-in service is asked whether this session
+ * still exists. A session ended elsewhere (somebody confirming a new sign-in
+ * email signs out every other device) otherwise goes on working here until its
+ * token runs out, up to an hour.
+ */
+const REVOKE_CHECK_MS = 60_000;
+
+/**
+ * True only when the sign-in service says this session is gone. A network
+ * failure, or anything else it cannot answer, is never taken for that: a train
+ * through a tunnel must not sign anybody out.
+ */
+async function sessionRevoked(): Promise<boolean> {
+  try {
+    const { error } = await supabase.auth.getUser();
+    return !!error && (error.status === 401 || error.status === 403);
+  } catch {
+    return false;
+  }
+}
 const WARN_SECONDS = 60;
 
 /** Written at most this often, so a keystroke does not wake every other tab. */
@@ -98,6 +119,7 @@ export function installIdleWatcher(): () => void {
   /** One sign-out, however many ticks or tabs decide it at once. */
   let ending = false;
   let armed = false;
+  let lastRevokeCheck = 0;
 
   const touch = () => {
     const now = Date.now();
@@ -107,7 +129,7 @@ export function installIdleWatcher(): () => void {
     writeActivity(now);
   };
 
-  const end = async (reason: "idle" | "absolute") => {
+  const end = async (reason: "idle" | "absolute" | "revoked") => {
     if (ending) return;
     // The in-closure flag stops one watcher signing out twice. It does NOT stop
     // TWO watchers doing it once each — each closure has its own — and two is
@@ -148,8 +170,16 @@ export function installIdleWatcher(): () => void {
     hardNavigate(`/auth?reason=${reason}${next}`);
   };
 
+  const checkRevoked = async (now: boolean) => {
+    if (!armed || ending || onAuthPage()) return;
+    if (!now && Date.now() - lastRevokeCheck < REVOKE_CHECK_MS) return;
+    lastRevokeCheck = Date.now();
+    if (await sessionRevoked()) void end("revoked");
+  };
+
   const tick = async () => {
     if (!armed || ending || onAuthPage()) return;
+    void checkRevoked(false);
 
     const [policy, startedAt] = await Promise.all([
       getSessionPolicy(),
@@ -191,7 +221,10 @@ export function installIdleWatcher(): () => void {
     // Deliberately EVALUATES rather than resets. Coming back to a tab is not
     // activity that happened while you were away — treating it as such would
     // make the timeout unreachable for anybody who switches apps.
-    if (document.visibilityState === "visible") void tick();
+    if (document.visibilityState === "visible") {
+      void checkRevoked(true);
+      void tick();
+    }
   };
 
   const arm = () => {
@@ -215,6 +248,7 @@ export function installIdleWatcher(): () => void {
     }
     document.addEventListener("visibilitychange", onVisibility);
     timer = setInterval(() => void tick(), TICK_MS);
+    void checkRevoked(true);
   };
 
   const disarm = () => {
@@ -232,7 +266,8 @@ export function installIdleWatcher(): () => void {
   const onStorage = (e: StorageEvent) => {
     if (e.key === ENDED_KEY && e.newValue && !ending) {
       ending = true;
-      hardNavigate(`/auth?reason=${e.newValue === "absolute" ? "absolute" : "idle"}`);
+      const why = e.newValue === "absolute" || e.newValue === "revoked" ? e.newValue : "idle";
+      hardNavigate(`/auth?reason=${why}`);
     }
   };
   window.addEventListener("storage", onStorage);

@@ -445,6 +445,35 @@ export async function withdrawInvite(employeeId: string): Promise<void> {
   if (error) throw toEmployeeError(error.message, error.details);
 }
 
+/**
+ * D125: an admin changes a person's work email. A draft's is corrected and an
+ * invitation waiting is sent again to the new address; for somebody signed in
+ * the change waits 24 hours for them to confirm it on the sign-in page.
+ */
+export async function requestEmailChange(
+  employeeId: string,
+  email: string,
+): Promise<{ status: "draft" | "reinvited" | "pending"; email: string; expiresAt?: string }> {
+  const { data, error } = await supabase.rpc("employee_request_email_change", {
+    _employee_id: employeeId,
+    _email: email,
+  });
+  if (error) throw toEmployeeError(error.message, error.details);
+  return data as unknown as {
+    status: "draft" | "reinvited" | "pending";
+    email: string;
+    expiresAt?: string;
+  };
+}
+
+/** D125: the change waiting is cancelled; the old address goes on signing in. */
+export async function cancelEmailChange(employeeId: string): Promise<void> {
+  const { error } = await supabase.rpc("employee_cancel_email_change", {
+    _employee_id: employeeId,
+  });
+  if (error) throw toEmployeeError(error.message, error.details);
+}
+
 /** D118: a fresh invitation, the waiting one's link withdrawn. */
 export async function resendInvite(employeeId: string): Promise<void> {
   const { error } = await supabase.rpc("employee_resend_invite", { _employee_id: employeeId });

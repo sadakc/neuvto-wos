@@ -176,6 +176,7 @@ run "verifying one person, one record (D117)" "$HARNESS_DIR/tests/verify_one_per
 run "verifying withdraw or resend an invitation (D118)" "$HARNESS_DIR/tests/verify_withdraw_or_resend.sql"
 run "verifying what is typed once (D121)" "$HARNESS_DIR/tests/verify_linked_fields.sql"
 run "verifying fields as long as they need to be (D123)" "$HARNESS_DIR/tests/verify_shorter_fields.sql"
+run "verifying an admin changes a work email, the person confirms it (D125)" "$HARNESS_DIR/tests/verify_email_change.sql"
 
 # Deliberately NOT seeded. Everything above runs against two organisations the
 # seed has already configured — leave types, balances, approval chains — which

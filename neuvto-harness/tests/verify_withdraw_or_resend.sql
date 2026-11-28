@@ -93,7 +93,7 @@ begin
   on conflict (organization_id, module_key) do update set enabled = true, deleted_at = null;
 
   d := (pg_temp.wi_json(hema, format($q$select to_jsonb(public.employee_create_draft(jsonb_build_object(
-    'fullName','Kavya Rao','email','kavya.rao@acme.test','phone','+91 90000 22222',
+    'fullName','Kavya Rao','email','kavya.rao@acme.test','phone','9000022222',
     'joinedDate','2026-12-01','departmentId',%L,'managerId',%L)))$q$, ops, mark)) #>> '{}')::uuid;
   inv1 := (pg_temp.wi_json(hema, format('select to_jsonb(public.employee_send_invite(%L))', d)) #>> '{}')::uuid;
 
@@ -122,7 +122,7 @@ begin
   end if;
   if (select email || '/' || full_name || '/' || coalesce(phone, '') || '/' || joined_date || '/' || department_id || '/' || manager_email
         from public.invitations where id = inv2)
-     is distinct from 'kavya.rao@acme.test/Kavya Rao/+91 90000 22222/2026-12-01/' || ops || '/' || (select email from public.profiles where id = mark) then
+     is distinct from 'kavya.rao@acme.test/Kavya Rao/9000022222/2026-12-01/' || ops || '/' || (select email from public.profiles where id = mark) then
     raise exception 'INVITE FAIL: the fresh invitation lost a detail: %', (select to_jsonb(i) from public.invitations i where id = inv2);
   end if;
   if (select invitation_id from public.employees where id = d) is distinct from inv2 then
@@ -138,7 +138,7 @@ begin
   end if;
   if e.invitation_id is not null
      or e.draft_full_name is distinct from 'Kavya Rao' or e.draft_email is distinct from 'kavya.rao@acme.test'
-     or e.draft_phone is distinct from '+91 90000 22222' or e.draft_joined_date is distinct from '2026-12-01'
+     or e.draft_phone is distinct from '9000022222' or e.draft_joined_date is distinct from '2026-12-01'
      or e.draft_department_id is distinct from ops or e.draft_manager_id is distinct from mark then
     raise exception 'INVITE FAIL: withdrawn, the record is not the draft it was: %', to_jsonb(e);
   end if;

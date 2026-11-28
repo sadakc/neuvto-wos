@@ -108,7 +108,9 @@ begin
     'people', jsonb_build_array(
       jsonb_build_object(
         'employeeCode', 'IMP-001', 'fullName', 'Mallappa Wagger', 'email', 'mallappa@acme.test',
-        'mobile', '+91 98450 00001', 'joinedDate', '2026-11-02', 'designation', 'security guard',
+        -- D125: typed in a sheet as +91 and spaced, stored as the ten digits.
+        'mobile', '+91 98450 00001', 'alternateMobile', '098450-00002',
+        'joinedDate', '2026-11-02', 'designation', 'security guard',
         'employmentType', 'full_time', 'sex', 'male', 'dateOfBirth', '1990-06-12',
         'maritalStatus', 'married', 'bloodGroup', 'B+', 'heightCm', '170',
         'presentLine', '12 Old Road', 'presentCity', 'Hukkeri', 'presentState', 'Karnataka',
@@ -166,6 +168,15 @@ begin
     raise exception 'IMPORT FAIL: the sons lost their dates of birth';
   end if;
   perform pg_temp.im_ok('family is any number of rows, each with its date of birth');
+
+  -- D125: a sheet's +91 and a leading 0 stored as the ten digits.
+  if (select draft_phone from public.employees where id = e) is distinct from '9845000001'
+     or (select alternate_mobile from public.employees where id = e) is distinct from '9845000002' then
+    raise exception 'IMPORT FAIL: the mobiles were stored as % and %, not the ten digits',
+      (select draft_phone from public.employees where id = e),
+      (select alternate_mobile from public.employees where id = e);
+  end if;
+  perform pg_temp.im_ok('a sheet''s +91 98450 00001 and 098450-00002 are stored as the ten digits (D125)');
 
   if (select aadhaar_last4 from public.employee_statutory where employee_id = e) is distinct from right(a1, 4)
      or exists (select 1 from public.employee_statutory where employee_id = e

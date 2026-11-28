@@ -291,11 +291,11 @@
     "reJoiningDate": null,
     "employmentType": "full_time",
     "nextDeployment": null,
-    "alternateMobile": "+91 98450 11122",
+    "alternateMobile": "9845011122",
     "terminationDate": null,
     "emergencyContact": {
       "name": "Lakshmi",
-      "phone": "+91 98000 00000",
+      "phone": "9800000000",
       "relation": "mother"
     },
     "currentDeployment": {
@@ -593,11 +593,11 @@
     "reJoiningDate": null,
     "employmentType": "full_time",
     "nextDeployment": null,
-    "alternateMobile": "+91 98450 11122",
+    "alternateMobile": "9845011122",
     "terminationDate": null,
     "emergencyContact": {
       "name": "Lakshmi",
-      "phone": "+91 98000 00000",
+      "phone": "9800000000",
       "relation": "mother"
     },
     "currentDeployment": {
@@ -980,7 +980,7 @@
     ],
     "employmentType": "full_time",
     "nextDeployment": null,
-    "alternateMobile": "+91 98450 11122",
+    "alternateMobile": "9845011122",
     "currentDeployment": {
       "unitId": "12f38580-70bc-4c9c-a0b1-75dd62d74abd",
       "unitName": "Tata AIG, Hosur",
@@ -1070,10 +1070,10 @@
     "relationship": ["colleague", "approver"],
     "dateOfJoining": "2024-04-01",
     "employmentType": "full_time",
-    "alternateMobile": "+91 98450 11122",
+    "alternateMobile": "9845011122",
     "emergencyContact": {
       "name": "Lakshmi",
-      "phone": "+91 98000 00000",
+      "phone": "9800000000",
       "relation": "mother"
     },
     "currentDeployment": {
@@ -1151,7 +1151,7 @@
     "employeeCode": "ACM-0042",
     "relationship": ["colleague"],
     "dateOfJoining": "2024-04-01",
-    "alternateMobile": "+91 98450 11122",
+    "alternateMobile": "9845011122",
     "currentDeployment": {
       "unitId": "12f38580-70bc-4c9c-a0b1-75dd62d74abd",
       "unitName": "Tata AIG, Hosur",
@@ -1393,7 +1393,7 @@
     ],
     "employmentType": "full_time",
     "nextDeployment": null,
-    "alternateMobile": "+91 98450 11122",
+    "alternateMobile": "9845011122",
     "currentDeployment": {
       "unitId": "12f38580-70bc-4c9c-a0b1-75dd62d74abd",
       "unitName": "Tata AIG, Hosur",
@@ -1675,11 +1675,11 @@
     "reJoiningDate": null,
     "employmentType": "full_time",
     "nextDeployment": null,
-    "alternateMobile": "+91 98450 11122",
+    "alternateMobile": "9845011122",
     "terminationDate": null,
     "emergencyContact": {
       "name": "Lakshmi",
-      "phone": "+91 98000 00000",
+      "phone": "9800000000",
       "relation": "mother"
     },
     "currentDeployment": {

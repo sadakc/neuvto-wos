@@ -43,6 +43,7 @@ vi.mock("@/platform/auth", () => ({
   accountStatus: vi.fn(),
   requestOtp: vi.fn(),
   verifyOtp: vi.fn(),
+  finishEmailChange: vi.fn(async () => false),
   signOut: vi.fn(),
   acceptInvitation: vi.fn(),
   isAdmin: vi.fn(),

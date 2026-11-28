@@ -766,7 +766,7 @@ begin
 
     perform pg_temp.as_user('00000000-0000-0000-0000-0000000000f0');
     perform public.provision_organization(
-      'Provisioned Co', 'provisioned-co', 'provisioned@signup.test', '+91 90000 09999', 'New Admin');
+      'Provisioned Co', 'provisioned-co', 'provisioned@signup.test', '9000009999', 'New Admin');
 
     perform pg_temp.as_postgres();
     select count(*) into n from organizations where slug = 'provisioned-co';

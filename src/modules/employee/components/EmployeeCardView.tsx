@@ -51,6 +51,7 @@ import { ShiftCalendarPanel } from "./ShiftAndCalendar";
 import { downloadRecordPdf } from "../recordExport";
 import { MyChangeRequests, RequestChangeButton } from "./ChangeRequests";
 import { DeactivateDialog, DraftEditor, InvitationActions, SendInviteButton } from "./Lifecycle";
+import { WorkEmailChange } from "./WorkEmailChange";
 import { STAGE_TONE } from "../status";
 import { addressLine } from "../indiaPlaces";
 import {
@@ -514,6 +515,7 @@ function Overview({ card, onChanged }: { card: EmployeeCard; onChanged: Changed 
                 : []),
             ]}
           />
+          <WorkEmailChange card={card} onChanged={onChanged} />
         </Panel>
 
         <Panel

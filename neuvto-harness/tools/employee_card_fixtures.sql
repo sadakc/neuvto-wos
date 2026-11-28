@@ -64,10 +64,10 @@ begin
     confirmed_on = '2024-10-01', date_of_birth = '1994-06-12', sex = 'female',
     marital_status = 'married', nationality = 'Indian', native_state = 'Karnataka',
     personal_email = 'priya@home.test', blood_group = 'B+', name_as_per_id = 'PRIYA E',
-    education_qualification = 'B.Com', alternate_mobile = '+91 98450 11122',
+    education_qualification = 'B.Com', alternate_mobile = '9845011122',
     height_cm = 162, weight_kg = 58,
     emergency_contact_name = 'Lakshmi', emergency_contact_relation = 'mother',
-    emergency_contact_phone = '+91 98000 00000', nearest_police_station = 'Yelahanka'
+    emergency_contact_phone = '9800000000', nearest_police_station = 'Yelahanka'
    where id = e;
 
   insert into public.employee_addresses

@@ -1,6 +1,6 @@
 # NEUVTO WOS — Employee Master
 
-**Version:** 1.30 · **Status:** Active, in build · **Applies to:** the `employee` module and the platform roles it depends on
+**Version:** 1.31 · **Status:** Active, in build · **Applies to:** the `employee` module and the platform roles it depends on
 
 The record of a person. Every other module reads it: reporting line, department,
 deployment, the working calendar a deployment carries, bank and statutory numbers.
@@ -943,6 +943,42 @@ one place, both need to sync."
 - Proved by `verify_shorter_fields.sql` (7 database guards broken on purpose,
   each caught) and render tests in `OnePerson`, `StatutoryTab`,
   `EmployeeCardView`, `Lifecycle` and `fieldRules` (7 screen guards, each caught).
+
+### Ten-digit mobiles; the admin changes a work email (D125, 28 Nov 2026)
+
+- **Mobile numbers** are Indian mobiles only: ten digits opening 6, 7, 8 or 9,
+  nothing else (no +91, no other country). Every phone box (mobile, alternate,
+  emergency contact, Add Employee, the console's admin phone) stops at ten, on
+  the number keypad, and still says what is wrong. Stored as the ten digits
+  everywhere; numbers held as +91…, 0…, or spaced were converted, and a
+  spreadsheet import converts them too. `public.valid_phone` is the server's rule.
+- **The work email is the sign-in, and only an admin changes it** (Employee Admin
+  or Super Admin, never their own; Neuvto for a company's first admin). From the
+  Contact panel: _Change work email_.
+  - Not signed in yet: a draft's email is corrected (Edit details); an
+    invitation waiting is withdrawn and sent again to the new address.
+  - Signed in: the change waits 24 hours. Nothing changes until the person, on
+    the sign-in page, enters the new address and the code sent there. Then the
+    same account signs in with the new address; every other device is signed
+    out; the record's email follows (the audit log names the admin who asked);
+    both addresses get a notice. The card shows the change waiting, lapsed or
+    not, with _Cancel the change_.
+  - Bounds: five codes and five wrong codes per change (the fifth wrong one
+    cancels it); an address anybody signs in with, is invited or drafted as, or
+    is waiting for elsewhere is refused; a change cancelled or lapsed cannot be
+    completed with a code sent earlier.
+  - A signed-in device whose session was ended elsewhere is signed out on its
+    next load, when it comes back into view, or within a minute.
+- Built from `supabase/functions/email-change` (sends and checks the code via the
+  sign-in service, completes the change) and `employee_email_changes`; a safety
+  net after every sign-in (`email_change_finish`) completes a change the
+  function did not finish.
+- Proved by `verify_email_change.sql` (60 checks; 7 database guards broken on
+  purpose, each caught), `verify_field_checks.sql` and `verify_employee_import.sql`
+  (the mobile rule and the import's conversion, each broken and caught), two
+  device-lab tests in `e2e/devices/flows.spec.ts` against the real sign-in
+  service in Chrome and WebKit (2 function guards broken, each caught), and
+  render tests (6 screen guards broken, each caught).
 
 ## 8. Acceptance criteria, module level
 

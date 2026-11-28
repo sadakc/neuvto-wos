@@ -57,6 +57,12 @@ export const ERROR_CODES = [
   // handing a leaver's reports to one. One code because it is one rule and the
   // way out of both is the same — change their role.
   "MANAGER_CANNOT_APPROVE",
+  // D125. Confirming a new sign-in email: five codes sent, five wrong, a change
+  // cancelled or past its 24 hours, or the function failing.
+  "TOO_MANY_CODES",
+  "TOO_MANY_TRIES",
+  "NO_EMAIL_CHANGE_WAITING",
+  "EMAIL_CHANGE_FAILED",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

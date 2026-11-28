@@ -152,7 +152,7 @@ begin
   perform pg_temp.as_user(v_staff);
   v_org := public.provision_organization(
     'First Run Test Co', 'first-run-test',
-    'founder@first-run.test', '+91 90000 00001', 'First Founder');
+    'founder@first-run.test', '9000000001', 'First Founder');
 
   perform pg_temp.as_postgres();
   select token into v_token from public.invitations

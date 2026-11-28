@@ -38,9 +38,16 @@ export type FieldRule =
 const WORD_SYMBOLS = /[0-9!"#$%&()*+,/:;<=>?@^_`{|}~[\]\\]/;
 const SOMETHING_BUT_PUNCTUATION = /[^\s.'-]/;
 
+/**
+ * An Indian mobile number: ten digits opening 6, 7, 8 or 9, and nothing else.
+ * India only (Sada, 28 Nov 2026: "I'm not willing to take this module outside
+ * of India"): no +91, no other country, no spaces. The box stops at ten
+ * (LIMITS.phone), and the number is stored as typed, so it is the same ten
+ * digits wherever it is shown, searched or matched. public.valid_phone says
+ * the same on the server.
+ */
 function phone(v: string) {
-  const digits = v.replace(/[\s()-]/g, "");
-  return /^(\+91[6-9][0-9]{9}|\+(9[02-9]|[1-8])[0-9]{7,13}|[6-9][0-9]{9})$/.test(digits);
+  return /^[6-9][0-9]{9}$/.test(v);
 }
 
 /**
@@ -49,26 +56,9 @@ function phone(v: string) {
  * not noticing the fix, so each way of being wrong is named.
  */
 function phoneProblem(v: string): string {
-  const compact = v.replace(/[\s()-]/g, "");
-  if (!/^\+?[0-9]+$/.test(compact)) {
-    return "Digits only. Spaces, dashes and brackets are fine; letters and other symbols aren't.";
-  }
-  if (compact.startsWith("+91")) {
-    const rest = compact.slice(3);
-    if (rest.length !== 10)
-      return `After +91 a mobile number has 10 digits; this has ${rest.length}.`;
-    return "An Indian mobile number starts with 6, 7, 8 or 9.";
-  }
-  if (compact.startsWith("+")) {
-    return "After + comes the country code and the number: 8 to 15 digits in all.";
-  }
-  if (compact.length === 11 && compact.startsWith("0")) {
-    return "Leave out the 0 at the start: a mobile number has 10 digits.";
-  }
-  if (compact.length !== 10) {
-    return `A mobile number has 10 digits; this has ${compact.length}.`;
-  }
-  return "An Indian mobile number starts with 6, 7, 8 or 9. For another country, start with + and its code.";
+  if (!/^[0-9]*$/.test(v)) return "Digits only: the 10-digit mobile number, without +91 or spaces.";
+  if (v.length !== 10) return `A mobile number has 10 digits; this has ${v.length}.`;
+  return "An Indian mobile number starts with 6, 7, 8 or 9.";
 }
 
 function words(v: string, max: number) {
@@ -82,7 +72,14 @@ function words(v: string, max: number) {
  * reference 15. Addresses, qualifications and reasons keep their longer limits.
  * The database refuses the same lengths.
  */
-export const LIMITS = { fullName: 50, name: 30, words: 30, short: 30, orderRef: 15 } as const;
+export const LIMITS = {
+  fullName: 50,
+  name: 30,
+  words: 30,
+  short: 30,
+  orderRef: 15,
+  phone: 10,
+} as const;
 
 /** Too long is said as too long, never as "letters only" (Sada, 4 Nov 2026). */
 const tooLong = (v: string, max: number) => `Up to ${max} characters; this has ${v.length}.`;
@@ -198,8 +195,7 @@ export const FIELD_RULES: Record<
   phone: {
     check: phone,
     explain: phoneProblem,
-    message:
-      "Enter a 10-digit mobile number, or + and the country code. Digits only, with spaces if you like.",
+    message: "Enter the 10-digit mobile number: digits only, starting with 6, 7, 8 or 9.",
   },
   name: {
     check: (v) => words(v, LIMITS.name),
@@ -361,5 +357,6 @@ export const RULE_MESSAGES: Record<string, string> = {
   employees_chest_cm_check: FIELD_RULES.chestCm.message,
   employees_weight_kg_check: FIELD_RULES.weightKg.message,
   employees_personal_email_check: `Personal email: ${FIELD_RULES.email.message}`,
+  work_email_format: `New work email: ${FIELD_RULES.email.message}`,
   employee_addresses_pincode_check: FIELD_RULES.pincode.message,
 };

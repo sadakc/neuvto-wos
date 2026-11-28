@@ -164,9 +164,12 @@ export type SignupInput = z.infer<typeof SignupInput>;
  *     09876543210     -> 09876543210
  *
  * The index was doing nothing for the case it exists to catch — inviting one
- * human twice. Everything now leaves here as `+919876543210`, so the stored
- * value is the same string whichever way it was typed, and the uniqueness rule
- * means what D41 says it means.
+ * human twice. Everything now leaves here as the ten digits, `9876543210`, so
+ * the stored value is the same string whichever way it was typed, and the
+ * uniqueness rule means what D41 says it means. Ten digits and not `+91…`
+ * since D125 (28 Nov 2026): the employee record's phone boxes take exactly ten
+ * digits, and one shape is stored everywhere, so a number provisioned here and
+ * a number typed on a card are the same string.
  *
  * Done now because there are currently zero phone numbers in any environment.
  * The same change against real data is a backfill and a duplicate-resolution
@@ -191,7 +194,7 @@ export const PhoneInput = z
   // One shape out, whatever went in. See the note above the regex.
   .transform((v) => {
     const m = v.match(INDIAN_MOBILE);
-    return m ? `+91${m[1]}` : "";
+    return m ? m[1] : "";
   });
 
 /** Provisioning a customer workspace. Platform admins only — see `platform.ts`. */

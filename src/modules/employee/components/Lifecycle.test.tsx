@@ -179,14 +179,19 @@ describe("Add Employee, Sada's first round (D103)", () => {
       // A full name may be 50 (D123): the box and the rule agree.
       "Letters only, up to 50: no digits or symbols other than . ' and -.",
       "Enter an email address, like name@example.com.",
-      "A mobile number has 10 digits; this has 11.",
+      // The box stops at ten (D125): the eleventh digit never arrived, and
+      // what did is still told what is wrong with it.
+      "An Indian mobile number starts with 6, 7, 8 or 9.",
       "Letters and digits, up to 30, with / . _ or - between them. No spaces.",
     ]);
+    expect(screen.getByTestId("add-phone")).toHaveValue("3465436546");
+    expect(screen.getByTestId("add-phone")).toHaveAttribute("maxlength", "10");
+    expect(screen.getByTestId("add-phone")).toHaveAttribute("inputmode", "numeric");
     expect(api.createDraft).not.toHaveBeenCalled();
 
     // Fixing one clears its message as it is typed.
     await user.clear(screen.getByTestId("add-phone"));
-    await user.type(screen.getByTestId("add-phone"), "+971 50 123 4567");
+    await user.type(screen.getByTestId("add-phone"), "9876543210");
     expect(screen.getAllByRole("alert")).toHaveLength(3);
   });
 

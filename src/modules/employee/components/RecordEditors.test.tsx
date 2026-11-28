@@ -264,7 +264,7 @@ describe("the record's own fields", () => {
     await user.click(screen.getByTestId("edit-contact"));
     const editor = screen.getByTestId("editor-contact");
     const altMobile = within(editor).getByLabelText("Alternate mobile");
-    expect(altMobile).toHaveValue("+91 98450 11122");
+    expect(altMobile).toHaveValue("9845011122");
     await user.clear(altMobile);
     await user.click(screen.getByTestId("save-contact"));
     expect(api.updateEmployee).toHaveBeenCalledWith(admin.id, { alternateMobile: null });
@@ -335,7 +335,7 @@ describe("what is typed once (D121)", () => {
       <EmployeeCardView
         card={requiring({
           ...admin,
-          emergencyContact: { name: null, relation: null, phone: "+91 98000 00000" },
+          emergencyContact: { name: null, relation: null, phone: "9800000000" },
         })}
       />,
     );
@@ -376,7 +376,7 @@ describe("what is typed once (D121)", () => {
       emergencyContact: {
         name: "Aarav",
         relation: "son",
-        phone: "+91 98000 00000",
+        phone: "9800000000",
         familyMemberId: aarav.id,
       },
     };

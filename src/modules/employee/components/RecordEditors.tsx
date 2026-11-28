@@ -192,17 +192,17 @@ export function ContactEditor({ card, onChanged }: { card: EmployeeCard; onChang
           key: "mobile",
           label: "Mobile",
           current: card.mobile,
-          inputMode: "tel",
+          inputMode: "numeric",
           rule: "phone",
-          maxLength: 20,
+          maxLength: LIMITS.phone,
         },
         {
           key: "alternateMobile",
           label: "Alternate mobile",
           current: card.alternateMobile,
-          inputMode: "tel",
+          inputMode: "numeric",
           rule: "phone",
-          maxLength: 20,
+          maxLength: LIMITS.phone,
         },
         ...("personalEmail" in card
           ? [
@@ -281,9 +281,9 @@ export function EmergencyEditor({ card, onChanged }: { card: EmployeeCard; onCha
           key: "emergencyContactPhone",
           label: "Phone",
           current: ec?.phone,
-          inputMode: "tel",
+          inputMode: "numeric",
           rule: "phone",
-          maxLength: 20,
+          maxLength: LIMITS.phone,
         },
       ]}
     />

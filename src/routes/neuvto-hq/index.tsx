@@ -455,10 +455,12 @@ function AdminConsole() {
               </label>
               <input
                 id="admin-phone"
-                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                maxLength={10}
                 value={adminPhone}
                 onChange={(e) => setAdminPhone(e.target.value)}
-                placeholder="+91 98765 43210"
+                placeholder="9876543210"
                 className="mt-2 h-12 w-full rounded-md border border-border bg-background px-3 text-sm"
               />
             </div>

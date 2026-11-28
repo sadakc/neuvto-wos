@@ -1,6 +1,6 @@
 # Four stacks, and why hosting is moving to get them
 
-**Version:** 1.6 · **Status:** In progress · **Updated:** 4 Nov 2026
+**Version:** 1.7 · **Status:** In progress · **Updated:** 28 Nov 2026
 
 Sada's instruction, 8 Aug 2026:
 
@@ -92,6 +92,23 @@ PGOPTIONS='-c search_path="$user",public,extensions' supabase db push --linked -
 
 `PGOPTIONS` is needed: the CLI signs in as a temporary role with no search path
 of its own, and without `extensions` on it `gen_random_bytes` is not found.
+
+### Functions and auth email settings (D125)
+
+A migration is not the whole of a change any more. D125 added a function,
+`email-change`, and two sign-in email settings, and each environment needs
+them, QA before production:
+
+```bash
+supabase functions deploy email-change --project-ref apwnhyjgwukwyjnmcjeg --no-verify-jwt
+bash scripts/apply-auth-email-config.sh apwnhyjgwukwyjnmcjeg
+```
+
+The function is public on purpose (`verify_jwt = false`, see config.toml and
+the function's header). The script sets the email-change template (it carries
+the code) and confirmation at the new address only, then reads both back. Free
+on the free tier. Without them an admin can request a change but nobody can
+ever confirm one: the sign-in page finds no function, or the email has no code.
 
 ## Supabase: a second free organization
 

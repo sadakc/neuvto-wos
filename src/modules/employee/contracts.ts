@@ -249,6 +249,13 @@ export interface EmployeeCard {
     canDeactivate?: boolean;
     canEditDraft?: boolean;
     /**
+     * D125: an admin changes the person's work email, never their own. For
+     * somebody signed in, the change waits (24 hours) for the person to confirm
+     * it with a code sent to the new address; admins see it waiting.
+     */
+    canChangeEmail?: boolean;
+    emailChange?: { newEmail: string; expiresAt: string; lapsed: boolean } | null;
+    /**
      * D107: the fields the company requires, and those the person may change
      * on their own card, each by field and by the keys a save takes. The
      * second is empty for everybody but the person.
@@ -450,6 +457,17 @@ export function employeeErrorMessage(code: string, detail?: string | null): stri
     return RULE_MESSAGES[detail];
   }
   const specific: [string, string][] = [
+    // D125, changing a work email.
+    ["OWN_EMAIL", "You can't change your own work email. Another admin can."],
+    ["SAME_EMAIL", "That's the email they have already."],
+    [
+      "EMAIL_IN_USE",
+      "Somebody already signs in with that email, or it's waiting for somebody else. Use another.",
+    ],
+    [
+      "NO_EMAIL_CHANGE_WAITING",
+      "There's no email change waiting. It may have just been confirmed.",
+    ],
     ["DEPARTMENT_NOT_FOUND", "That department isn't on your company's list any more."],
     [
       "MANAGER_NOT_FOUND",

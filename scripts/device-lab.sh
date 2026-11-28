@@ -66,8 +66,15 @@ enabled = false
 
 [edge_runtime]
 inspector_port = 8183
+
+[edge_runtime.secrets]
+# The lab's pages are served from this Mac's Wi-Fi address (D125), and its
+# tests call the email-change function far faster than any person does, all
+# from this one machine.
+EMAIL_CHANGE_ORIGINS = "{site}"
+EMAIL_CHANGE_RATE_LIMIT = "200"
 """
-for header in ("[api]", "[db]", "[studio]", "[analytics]", "[edge_runtime]"):
+for header in ("[api]", "[db]", "[studio]", "[analytics]", "[edge_runtime]", "[edge_runtime.secrets]"):
     assert text.count("\n" + header + "\n") == 1, f"{header} is now in supabase/config.toml; merge the lab's ports into it"
 open(".device-lab/supabase/config.toml", "w").write(text)
 PY

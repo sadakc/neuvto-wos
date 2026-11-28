@@ -192,7 +192,7 @@ describe("the strip at the top of the card", () => {
   it("shows each when it is there, the email included", () => {
     render(
       <EmployeeCardView
-        card={{ ...self, alternateMobile: "+91 98450 11122", workEmail: "priya@acme.test" }}
+        card={{ ...self, alternateMobile: "9845011122", workEmail: "priya@acme.test" }}
       />,
     );
     expect(cells()).toEqual([

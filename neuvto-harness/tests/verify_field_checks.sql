@@ -100,16 +100,16 @@ begin
   select id into e_dan from public.employees where profile_id = dan;
 
   -- ── 1 · the rules themselves, every way they can be right or wrong
-  foreach good in array array['9876543210', '+91 98765 43210', '98765-43210', '(+91) 98765 43210',
-                              '+971 50 123 4567', '+1 415 555 0100'] loop
+  -- D125: Indian mobiles only, the ten digits and nothing else.
+  foreach good in array array['9876543210', '6000000000', '7999999999'] loop
     if not public.valid_phone(good) then raise exception 'FIELDS FAIL: phone % refused', good; end if;
   end loop;
-  foreach bad in array array['34654365465', '987654321', '5876543210', '+91 5876543210',
-                             '+91 98765 432101', 'abc9876543', '98765 4321x', '+1234567',
-                             '98765.43210', '+'] loop
+  foreach bad in array array['34654365465', '987654321', '5876543210', '0987654321',
+                             '+91 98765 43210', '+919876543210', '98765 43210', '98765-43210',
+                             '(+91) 98765 43210', '+971 50 123 4567', 'abc9876543', '98765.43210', '+'] loop
     if public.valid_phone(bad) then raise exception 'FIELDS FAIL: phone % accepted', bad; end if;
   end loop;
-  raise notice 'ok: a phone is ten digits, +91 and ten, or another country code with 8 to 15';
+  raise notice 'ok: a phone is ten digits opening 6 to 9, and nothing else (D125)';
 
   foreach good in array array['Priya', 'D''Souza', 'Anne-Marie', 'K. S. Rao', 'प्रिया शर्मा', 'தமிழ்செல்வி'] loop
     if not public.valid_words(good, 100) then raise exception 'FIELDS FAIL: name % refused', good; end if;
@@ -163,11 +163,11 @@ begin
     'education_qualification_length');
 
   perform pg_temp.fc_do(hema, format($q$select public.employee_update(%L, '{
-    "alternateMobile":"+91 98765 43210","emergencyContactName":"Asha D''Souza",
-    "emergencyContactRelation":"Sister","emergencyContactPhone":"+971 50 123 4567",
+    "alternateMobile":"9876543210","emergencyContactName":"Asha D''Souza",
+    "emergencyContactRelation":"Sister","emergencyContactPhone":"9845011100",
     "nameAsPerId":"Priya K. Employee","nationality":"Indian","nativeState":"Tamil Nadu",
     "employeeCode":"ACM/0042","dateOfBirth":"1994-06-12"}')$q$, e_priya));
-  if (select alternate_mobile from public.employees where id = e_priya) <> '+91 98765 43210' then
+  if (select alternate_mobile from public.employees where id = e_priya) <> '9876543210' then
     raise exception 'FIELDS FAIL: a good mobile was not saved as typed';
   end if;
   raise notice 'ok: values that meet every rule are saved as typed';
@@ -216,9 +216,9 @@ begin
 
   -- signed in: the profile
   perform pg_temp.fc_do(hema, format($q$select public.employee_update(%L, jsonb_build_object(
-    'fullName','Priya K Employee','mobile','98400 12345','departmentId',%L,'managerId',%L))$q$, e_priya, dept, mark));
+    'fullName','Priya K Employee','mobile','9840012345','departmentId',%L,'managerId',%L))$q$, e_priya, dept, mark));
   if (select row(full_name, phone, department_id, manager_id)::text from public.profiles where id = priya)
-     <> row('Priya K Employee', '98400 12345', dept, mark)::text then
+     <> row('Priya K Employee', '9840012345', dept, mark)::text then
     raise exception 'FIELDS FAIL: a signed-in person''s name, mobile, department and manager were not written';
   end if;
   raise notice 'ok: a signed-in person''s name, mobile, department and manager are corrected on the profile';
@@ -253,11 +253,11 @@ begin
   -- invited, not yet accepted: the invitation, and every other field too
   inv := pg_temp.fc_val(hema, format('select public.employee_send_invite(%L)', d))::uuid;
   perform pg_temp.fc_do(hema, format($q$select public.employee_update(%L, jsonb_build_object(
-    'fullName','Deepak R Kumar','mobile','+91 99999 00001','managerId',%L,
+    'fullName','Deepak R Kumar','mobile','9999900001','managerId',%L,
     'dateOfBirth','1991-02-03','nationality','Indian','emergencyContactName','Lata'))$q$, d, dan));
   if (select row(full_name, phone, manager_email)::text from public.invitations
        where id = (select invitation_id from public.employees where id = d))
-     <> row('Deepak R Kumar', '+91 99999 00001', 'dan.director@acme.test')::text then
+     <> row('Deepak R Kumar', '9999900001', 'dan.director@acme.test')::text then
     raise exception 'FIELDS FAIL: an invited person''s name, mobile or manager were not written to the invitation';
   end if;
   if (select row(date_of_birth, nationality, emergency_contact_name)::text from public.employees where id = d)

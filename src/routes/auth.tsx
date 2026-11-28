@@ -7,6 +7,8 @@ import {
   accountStatus,
   requestOtp,
   verifyOtp,
+  confirmEmailChange,
+  finishEmailChange,
   signOut,
   getCurrentUser,
   acceptInvitation,
@@ -37,12 +39,15 @@ export const Route = createFileRoute("/auth")({
   // string it knows nothing about.
   validateSearch: (
     s: Record<string, unknown>,
-  ): { next: string; invite?: string; reason?: "idle" | "absolute" } => ({
+  ): { next: string; invite?: string; reason?: "idle" | "absolute" | "revoked" } => ({
     next: typeof s.next === "string" ? s.next : "",
     invite: typeof s.invite === "string" && s.invite ? s.invite : undefined,
     // Why the last session ended. A URL parameter rather than transient state
     // because it has to survive the full page reload that sign-out performs.
-    reason: s.reason === "idle" || s.reason === "absolute" ? s.reason : undefined,
+    reason:
+      s.reason === "idle" || s.reason === "absolute" || s.reason === "revoked"
+        ? s.reason
+        : undefined,
   }),
   head: () => ({
     meta: [
@@ -135,6 +140,9 @@ type SignedInVariant = "invite" | "session";
 function AuthPage() {
   const { next, invite, reason } = Route.useSearch();
   const [step, setStep] = useState<Step>("email");
+  // D125: the code on its way confirms an admin's change to this person's
+  // sign-in email, not an ordinary sign-in.
+  const [changingEmail, setChangingEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   // D79. Offered only where the device can do it, so the button never exists
   // just to fail. Asked once; the answer does not change during a visit.
@@ -387,7 +395,8 @@ function AuthPage() {
       // other caller must already exist — see requestOtp for why this endpoint
       // used to create one for anybody who typed into the form, and why the
       // invitation case genuinely cannot be refused.
-      await requestOtp({ email }, { redeemingInvitation: Boolean(invite) });
+      const kind = await requestOtp({ email }, { redeemingInvitation: Boolean(invite) });
+      setChangingEmail(kind === "email_change");
       setStep("code");
       toast.success(`We sent a 6-digit code to ${email.trim()}`);
     } catch (err) {
@@ -407,7 +416,12 @@ function AuthPage() {
     e.preventDefault();
     setBusy(true);
     try {
-      await verifyOtp({ email, token: code });
+      if (changingEmail) {
+        await confirmEmailChange({ email, token: code });
+        toast.success(`You now sign in with ${email.trim()}.`);
+      } else {
+        await verifyOtp({ email, token: code });
+      }
       await afterSignIn();
     } catch (err) {
       fail(err);
@@ -439,6 +453,9 @@ function AuthPage() {
 
   /** Where somebody goes once they have proved who they are, however they did. */
   async function afterSignIn() {
+    // D125: a change to this address the confirming step did not finish is
+    // finished now, and every other device signed out.
+    await finishEmailChange();
     const user = await getCurrentUser().catch(() => null);
     if (user) {
       // The address just proved is already in a workspace, so there is
@@ -495,10 +512,17 @@ function AuthPage() {
           data-testid={`signed-out-${reason}`}
           className="mb-6 rounded-md border border-border bg-muted px-4 py-3 text-sm text-muted-foreground"
         >
-          {reason === "idle"
-            ? "You were signed out after a period of inactivity."
-            : "You were signed out because your session reached its time limit."}{" "}
-          Sign in again to carry on.
+          {reason === "revoked" ? (
+            // D125: ended elsewhere, most often by confirming a new sign-in email.
+            "You were signed out on this device. If your sign-in email was changed, sign in with the new one."
+          ) : (
+            <>
+              {reason === "idle"
+                ? "You were signed out after a period of inactivity."
+                : "You were signed out because your session reached its time limit."}{" "}
+              Sign in again to carry on.
+            </>
+          )}
         </p>
       )}
 
@@ -565,10 +589,28 @@ function AuthPage() {
 
       {step === "code" && (
         <>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Enter your code</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Sent to <span className="text-foreground">{email}</span>. It expires shortly.
-          </p>
+          {changingEmail ? (
+            <>
+              <h1 className="font-display text-2xl font-semibold tracking-tight">
+                Confirm your new sign-in email
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Your administrator changed your sign-in email to{" "}
+                <span className="text-foreground">{email.trim()}</span>. Enter the code we sent
+                there to confirm it. You'll then sign in with this address, and be signed out on
+                every other device.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="font-display text-2xl font-semibold tracking-tight">
+                Enter your code
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Sent to <span className="text-foreground">{email}</span>. It expires shortly.
+              </p>
+            </>
+          )}
 
           <form onSubmit={onVerify} className="mt-8 flex flex-col gap-4">
             <label className="flex flex-col gap-2 text-sm font-medium">
@@ -597,6 +639,7 @@ function AuthPage() {
               disabled={busy}
               onClick={() => {
                 setCode("");
+                setChangingEmail(false);
                 setStep("email");
               }}
               className="h-12 text-sm text-muted-foreground underline-offset-4 hover:underline"
