@@ -101,7 +101,7 @@ begin
   if not found then
     raise exception 'NOT_FOUND' using errcode = 'P0001';
   end if;
-  if v_e.profile_id is not null and v_e.profile_id = auth.uid() then
+  if v_e.profile_id is not null and v_e.profile_id = (select auth.uid()) then
     raise exception 'OWN_EMAIL' using errcode = 'P0001';
   end if;
   if v_email = '' then
@@ -141,7 +141,7 @@ begin
   insert into public.employee_email_changes
     (organization_id, employee_id, user_id, old_email, new_email, requested_by, expires_at)
   values
-    (v_e.organization_id, _employee_id, v_e.profile_id, lower(v_p.email), v_email, auth.uid(),
+    (v_e.organization_id, _employee_id, v_e.profile_id, lower(v_p.email), v_email, (select auth.uid()),
      now() + interval '24 hours')
   returning * into v_c;
   return jsonb_build_object('status', 'pending', 'email', v_email, 'expiresAt', v_c.expires_at);
@@ -313,11 +313,11 @@ declare
   v_email text := lower(coalesce(auth.jwt() ->> 'email', ''));
   v_c     public.employee_email_changes%rowtype;
 begin
-  if auth.uid() is null or v_email = '' then
+  if (select auth.uid()) is null or v_email = '' then
     return null;
   end if;
   select * into v_c from public.employee_email_changes
-   where user_id = auth.uid() and new_email = v_email and confirmed_at is null
+   where user_id = (select auth.uid()) and new_email = v_email and confirmed_at is null
    order by requested_at desc limit 1;
   if not found then
     return null;
