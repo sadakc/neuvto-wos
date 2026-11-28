@@ -5,6 +5,8 @@ const h = vi.hoisted(() => ({
   authCallback: null as null | ((event: string, session: unknown) => void),
   session: { user: { last_sign_in_at: new Date().toISOString() } } as unknown,
   unsubscribe: vi.fn(),
+  // D125: what the sign-in service says when asked whether the session still exists.
+  getUser: vi.fn(async () => ({ data: { user: { id: "u" } }, error: null }) as unknown),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -15,6 +17,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         return { data: { subscription: { unsubscribe: h.unsubscribe } } };
       },
       getSession: async () => ({ data: { session: h.session } }),
+      getUser: () => h.getUser(),
     },
   },
 }));
@@ -27,6 +30,7 @@ vi.mock("./session-policy", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { warning: vi.fn() } }));
 
+import { rememberShellUser, returnFor } from "./return-to";
 import { installIdleWatcher } from "./idle";
 import { hardNavigate } from "@/platform/navigate";
 import { signOut } from "./otp";
@@ -99,6 +103,13 @@ describe("signing somebody out after inactivity", () => {
     expect(url).toContain("next=");
     expect(url).toContain(encodeURIComponent("/app/leave/apply"));
     expect(url).not.toContain("live-secret");
+  });
+
+  it("notes whose page it was, so nobody else is returned to it", async () => {
+    rememberShellUser("alice-id");
+    await install();
+    await advance(31 * MIN);
+    expect(returnFor("/app/leave", "mark-id")).toBe("/app");
   });
 
   it("signs out on the absolute cap even while somebody is active", async () => {
@@ -235,5 +246,69 @@ describe("the warning", () => {
     await advance(29 * MIN + 30_000);
     await advance(15_000);
     expect(toast.warning).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * D125: a session ended elsewhere (the person confirmed a new sign-in email,
+ * which signs out every other device) is still usable here until its token
+ * runs out, up to an hour, unless the sign-in service is asked. So it is
+ * asked: on arriving, on coming back to the tab or the app, and once a minute.
+ */
+describe("a session ended elsewhere", () => {
+  const revoked = () =>
+    h.getUser.mockResolvedValue({
+      data: { user: null },
+      error: { status: 403, code: "session_not_found", message: "Session not found" },
+    });
+
+  beforeEach(() => {
+    h.getUser.mockReset();
+    h.getUser.mockResolvedValue({ data: { user: { id: "u" } }, error: null });
+  });
+
+  it("signs this device out on arriving, and says why", async () => {
+    revoked();
+    await install();
+    await advance(0);
+    expect(out).toHaveBeenCalledTimes(1);
+    expect(navigate.mock.calls[0][0]).toMatch(/^\/auth\?reason=revoked/);
+  });
+
+  it("and on coming back to the tab", async () => {
+    await install();
+    expect(out).not.toHaveBeenCalled();
+    revoked();
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await advance(0);
+    expect(out).toHaveBeenCalledTimes(1);
+    expect(navigate.mock.calls[0][0]).toMatch(/reason=revoked/);
+  });
+
+  it("and within a minute while the tab stays open", async () => {
+    await install();
+    revoked();
+    await advance(MIN + 15_000);
+    expect(out).toHaveBeenCalledTimes(1);
+  });
+
+  it("never signs anybody out because the network is down", async () => {
+    h.getUser.mockRejectedValue(new TypeError("Failed to fetch"));
+    await install();
+    await advance(5 * MIN);
+    h.getUser.mockResolvedValue({
+      data: { user: null },
+      error: { status: 0, name: "AuthRetryableFetchError", message: "Failed to fetch" },
+    });
+    await advance(5 * MIN);
+    expect(out).not.toHaveBeenCalled();
+  });
+
+  it("asks at most once a minute, not every tick", async () => {
+    await install();
+    h.getUser.mockClear();
+    await advance(MIN - 1_000);
+    expect(h.getUser.mock.calls.length).toBeLessThanOrEqual(1);
   });
 });

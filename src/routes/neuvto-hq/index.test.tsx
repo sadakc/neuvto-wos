@@ -1000,3 +1000,17 @@ describe("Neuvto console — marking a workspace that already exists", () => {
     expect(secondField.id).not.toBe(acmeField.id);
   });
 });
+
+describe("Neuvto console — the administrator's phone", () => {
+  // Indian mobiles only, ten digits (D125, 28 Nov 2026): the box stops at ten,
+  // on the number keypad, and no longer suggests +91.
+  it("stops at 10 digits, on the number keypad", async () => {
+    await renderConsole();
+    const user = userEvent.setup();
+    const phone = screen.getByLabelText("Phone");
+    expect(phone).toHaveAttribute("inputmode", "numeric");
+    expect(phone).not.toHaveAttribute("placeholder", expect.stringContaining("+91"));
+    await user.type(phone, "98765432101");
+    expect(phone).toHaveValue("9876543210");
+  });
+});

@@ -12,6 +12,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { AppError, toAppError } from "@/platform/errors";
 import { EmailInput, VerifyOtpInput } from "./contracts";
+import { sendEmailChangeCode } from "./emailChange";
 
 /**
  * Sends a 6-digit code to the address.
@@ -45,7 +46,7 @@ import { EmailInput, VerifyOtpInput } from "./contracts";
 export async function requestOtp(
   input: unknown,
   { redeemingInvitation = false }: { redeemingInvitation?: boolean } = {},
-): Promise<void> {
+): Promise<"sign_in" | "email_change"> {
   const { email } = EmailInput.parse(input);
 
   const { error } = await supabase.auth.signInWithOtp({
@@ -53,7 +54,7 @@ export async function requestOtp(
     options: { shouldCreateUser: redeemingInvitation },
   });
 
-  if (!error) return;
+  if (!error) return "sign_in";
 
   if (error.status === 429) {
     throw new AppError(
@@ -79,6 +80,10 @@ export async function requestOtp(
   // on. The symptom is recorded in docs/operations/PRODUCTION_HOSTING.md
   // instead: everyone at once means the provider, one person means the person.
   if (isUnknownAddress(error)) {
+    // D125: an address the sign-in service does not know yet may be one an
+    // admin has just changed somebody's email to. If a change is waiting for
+    // it, the confirming code goes there instead, and the page asks for that.
+    if (!redeemingInvitation && (await sendEmailChangeCode({ email }))) return "email_change";
     throw new AppError(
       "EMAIL_NOT_REGISTERED",
       "Your email address has not been registered. Please contact your administrator.",

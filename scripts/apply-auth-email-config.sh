@@ -31,6 +31,10 @@ cd "$(dirname "$0")/.." || exit 1
 REF="${1:-udrzhfgwqgolvyimbwto}"
 TEMPLATE="supabase/templates/magic_link.html"
 SUBJECT="Your Neuvto sign-in code"
+# D125: an admin changes somebody's work email; the code confirming it goes to
+# the new address only, and carries the code like the sign-in email does.
+CHANGE_TEMPLATE="supabase/templates/email_change.html"
+CHANGE_SUBJECT="Confirm your new Neuvto sign-in email"
 
 # Auth emails per hour. The built-in sender caps this at 2 and will not let you
 # change it; with custom SMTP the Supabase default becomes 30. Thirty is a
@@ -60,6 +64,11 @@ UA="SupabaseCLI/2.110.0"
 api_get() { curl -s -H "Authorization: Bearer $TOKEN" -H "User-Agent: $UA" "$API"; }
 
 [ -f "$TEMPLATE" ] || { echo "Missing $TEMPLATE" >&2; exit 1; }
+[ -f "$CHANGE_TEMPLATE" ] || { echo "Missing $CHANGE_TEMPLATE" >&2; exit 1; }
+grep -q '{{ .Token }}' "$CHANGE_TEMPLATE" || {
+  echo "REFUSING: $CHANGE_TEMPLATE has no {{ .Token }}: nobody could confirm a new email." >&2
+  exit 1
+}
 grep -q '{{ .Token }}' "$TEMPLATE" || {
   echo "REFUSING: $TEMPLATE has no {{ .Token }}." >&2
   echo "That is the whole point of this script — the 6-digit screen cannot be" >&2
@@ -106,11 +115,13 @@ echo "── SMTP is configured ($SMTP_HOST) — the template can be set"
 # multi-line HTML and shell quoting mangles it in ways that produce a valid
 # request carrying a broken template.
 PAYLOAD=$(mktemp); trap 'rm -f "$PAYLOAD"' EXIT
-TEMPLATE_PATH="$TEMPLATE" SUBJECT="$SUBJECT" RATE_LIMIT="$RATE_LIMIT" python3 - "$PAYLOAD" <<'PY'
+TEMPLATE_PATH="$TEMPLATE" SUBJECT="$SUBJECT" RATE_LIMIT="$RATE_LIMIT" \
+CHANGE_TEMPLATE="$CHANGE_TEMPLATE" CHANGE_SUBJECT="$CHANGE_SUBJECT" python3 - "$PAYLOAD" <<'PY'
 import json, os, sys, pathlib
 
 body = pathlib.Path(os.environ["TEMPLATE_PATH"]).read_text()
 subject = os.environ["SUBJECT"]
+change_body = pathlib.Path(os.environ["CHANGE_TEMPLATE"]).read_text()
 
 json.dump({
     # BOTH templates, and the second one is the one that actually fires.
@@ -132,6 +143,11 @@ json.dump({
     "mailer_templates_confirmation_content": body,
     "mailer_subjects_confirmation": subject,
     "rate_limit_email_sent": int(os.environ["RATE_LIMIT"]),
+    # D125. The new address only (config.toml: double_confirm_changes = false):
+    # the person may no longer have the old mailbox, often why it is changing.
+    "mailer_secure_email_change_enabled": False,
+    "mailer_templates_email_change_content": change_body,
+    "mailer_subjects_email_change": os.environ["CHANGE_SUBJECT"],
 }, open(sys.argv[1], "w"))
 PY
 
@@ -150,7 +166,7 @@ fi
 # Read back rather than trusting the 200. A PATCH that silently drops a field it
 # does not like still answers 200, and "the template is set" is exactly the
 # claim nobody checks until a customer cannot sign in.
-api_get | RATE_LIMIT="$RATE_LIMIT" SUBJECT="$SUBJECT" python3 -c "
+api_get | RATE_LIMIT="$RATE_LIMIT" SUBJECT="$SUBJECT" CHANGE_SUBJECT="$CHANGE_SUBJECT" python3 -c "
 import json, os, sys
 c = json.load(sys.stdin)
 ok = True
@@ -165,12 +181,15 @@ check('subject (magic link)', c.get('mailer_subjects_magic_link'), os.environ['S
 check('subject (confirm signup)', c.get('mailer_subjects_confirmation'), os.environ['SUBJECT'])
 check('rate limit (emails/hour)', c.get('rate_limit_email_sent'), int(os.environ['RATE_LIMIT']))
 check('OTP length', c.get('mailer_otp_length'), 6)
+check('email change confirmed at the new address only', c.get('mailer_secure_email_change_enabled'), False)
+check('subject (email change)', c.get('mailer_subjects_email_change'), os.environ['CHANGE_SUBJECT'])
 
 # Both, separately. A new address gets 'confirmation'; only a returning one gets
 # 'magic_link'. Checking whichever happens to be handy is how this script
 # reported success while a first-time signup still received a bare link.
 for label, key in (('magic link', 'mailer_templates_magic_link_content'),
-                   ('confirm signup', 'mailer_templates_confirmation_content')):
+                   ('confirm signup', 'mailer_templates_confirmation_content'),
+                   ('email change', 'mailer_templates_email_change_content')):
     body = c.get(key) or ''
     good = '{{ .Token }}' in body
     ok = ok and good

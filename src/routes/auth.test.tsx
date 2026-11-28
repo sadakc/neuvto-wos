@@ -34,7 +34,11 @@ import userEvent from "@testing-library/user-event";
 // — are the thing under test and are all real.
 
 const h = vi.hoisted(() => ({
-  search: { next: "" } as { next: string; invite?: string; reason?: "idle" | "absolute" },
+  search: { next: "" } as {
+    next: string;
+    invite?: string;
+    reason?: "idle" | "absolute" | "revoked";
+  },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -53,6 +57,8 @@ vi.mock("@/platform/auth", () => ({
   accountStatus: vi.fn(),
   requestOtp: vi.fn(),
   verifyOtp: vi.fn(),
+  confirmEmailChange: vi.fn(),
+  finishEmailChange: vi.fn(async () => false),
   signOut: vi.fn(),
   acceptInvitation: vi.fn(),
   isAdmin: vi.fn(),
@@ -63,6 +69,8 @@ import { CONSOLE_PATH } from "@/platform/console-path";
 import { hardNavigate } from "@/platform/navigate";
 import {
   accountStatus,
+  confirmEmailChange,
+  finishEmailChange,
   getCurrentUser,
   getSessionEmail,
   isPlatformAdmin,
@@ -70,6 +78,7 @@ import {
   signOut,
   verifyOtp,
 } from "@/platform/auth";
+import { leavingFor, rememberShellUser, returnFor } from "@/platform/auth/return-to";
 import { Route } from "./auth";
 
 const AuthPage = (Route as unknown as { component: () => React.ReactElement }).component;
@@ -406,6 +415,14 @@ describe("/auth — why the last session ended", () => {
     expect(screen.queryByTestId("signed-out-absolute")).toBeNull();
   });
 
+  it("says so when the session was ended on another device (D125)", async () => {
+    h.search = { next: "", reason: "revoked" };
+    render(<AuthPage />);
+    expect(await screen.findByTestId("signed-out-revoked")).toHaveTextContent(
+      "You were signed out on this device. If your sign-in email was changed, sign in with the new one.",
+    );
+  });
+
   it("says something different when the session simply ran out", async () => {
     // Two different nothings: "you stepped away" and "your session reached its
     // limit" are answers to different questions, and only one of them is about
@@ -536,5 +553,142 @@ describe("/auth — an address nobody invited", () => {
 
     await waitFor(() => expect(requestOtp).toHaveBeenCalled());
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("/auth — a page left behind belongs to whoever left it", () => {
+  // Sada was signed out for inactivity on Alice's Organisation › Settings, then
+  // signed in as Mark, and Mark landed on "Administrators only". The `next` the
+  // bounce wrote was Alice's; somebody else signing in starts at Home.
+  async function signInAs(person: typeof TENANT_USER) {
+    vi.mocked(getCurrentUser)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(person as never);
+    vi.mocked(requestOtp).mockResolvedValue(undefined as never);
+    vi.mocked(verifyOtp).mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    render(<AuthPage />);
+    await user.type(await screen.findByLabelText(/work email/i), person.email);
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    await user.type(await screen.findByLabelText(/6-digit code/i), "123456");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+  }
+
+  const MARK = { ...TENANT_USER, id: "mark-id", email: "mark.manager@acme.test" };
+
+  beforeEach(() => localStorage.clear());
+
+  it("sends somebody else to Home, not the page the last person was on", async () => {
+    rememberShellUser("alice-id");
+    leavingFor("/app/settings");
+    h.search = { next: "/app/settings", reason: "idle" };
+    await signInAs(MARK);
+    expect(navigate).toHaveBeenCalledWith("/app");
+    expect(navigate).not.toHaveBeenCalledWith("/app/settings");
+  });
+
+  it("returns the same person to where they were", async () => {
+    rememberShellUser("mark-id");
+    leavingFor("/app/settings");
+    h.search = { next: "/app/settings", reason: "idle" };
+    await signInAs(MARK);
+    expect(navigate).toHaveBeenCalledWith("/app/settings");
+  });
+
+  it("still follows a deep link no bounce wrote", async () => {
+    rememberShellUser("alice-id");
+    leavingFor("/app/settings");
+    h.search = { next: "/app/leave" };
+    await signInAs(MARK);
+    expect(navigate).toHaveBeenCalledWith("/app/leave");
+  });
+
+  it("uses the note once", async () => {
+    rememberShellUser("alice-id");
+    leavingFor("/app/settings");
+    expect(returnFor("/app/settings", "mark-id")).toBe("/app");
+    expect(returnFor("/app/settings", "mark-id")).toBe("/app/settings");
+  });
+});
+
+/**
+ * D125: an admin changed a signed-in person's work email. On the sign-in page
+ * the person types the NEW address; a change is waiting for it, so the code
+ * that comes is the confirming one, and the page says so. Entering it confirms
+ * the change and signs them in; it is never checked as an ordinary sign-in.
+ */
+describe("/auth — confirming a new sign-in email (D125)", () => {
+  const NEW = "ravi.new@acme.test";
+
+  async function arriveWithNewAddress() {
+    vi.mocked(requestOtp).mockResolvedValue("email_change");
+    const user = userEvent.setup();
+    render(<AuthPage />);
+    await user.type(await screen.findByLabelText(/work email/i), NEW);
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    return user;
+  }
+
+  it("says the code confirms the new email, and what confirming does", async () => {
+    await arriveWithNewAddress();
+    expect(
+      await screen.findByRole("heading", { name: "Confirm your new sign-in email" }),
+    ).toBeInTheDocument();
+    const said = copyOnScreen().join(" ");
+    expect(said).toContain(`Your administrator changed your sign-in email to ${NEW}.`);
+    expect(said).toContain("signed out on every other device");
+    expect(screen.getByLabelText(/6-digit code/i)).toBeInTheDocument();
+  });
+
+  it("confirms the change with the code, never an ordinary sign-in, then goes on in", async () => {
+    vi.mocked(confirmEmailChange).mockResolvedValue({ userId: "ravi-id" });
+    const user = await arriveWithNewAddress();
+    vi.mocked(getCurrentUser).mockResolvedValue({ ...TENANT_USER, email: NEW } as never);
+    await user.type(await screen.findByLabelText(/6-digit code/i), "123456");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(confirmEmailChange).toHaveBeenCalledWith({ email: NEW, token: "123456" });
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("stays on the code when it is refused, and signs nobody in", async () => {
+    vi.mocked(confirmEmailChange).mockRejectedValue(
+      new AppError("TOO_MANY_TRIES", "The code was entered wrongly too many times.", 401),
+    );
+    const user = await arriveWithNewAddress();
+    await user.type(await screen.findByLabelText(/6-digit code/i), "000000");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(confirmEmailChange).toHaveBeenCalled());
+    expect(navigate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/6-digit code/i)).toBeInTheDocument();
+  });
+
+  it("finishes any change to the address after every sign-in, even an ordinary one", async () => {
+    // The safety net: the confirming step can stop after the account moved.
+    vi.mocked(requestOtp).mockResolvedValue("sign_in");
+    vi.mocked(verifyOtp).mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    render(<AuthPage />);
+    await user.type(await screen.findByLabelText(/work email/i), NEW);
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    await user.type(await screen.findByLabelText(/6-digit code/i), "123456");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(finishEmailChange).toHaveBeenCalled());
+  });
+
+  it("is an ordinary sign-in again after Use a different email", async () => {
+    vi.mocked(verifyOtp).mockResolvedValue(undefined as never);
+    const user = await arriveWithNewAddress();
+    await user.click(await screen.findByRole("button", { name: "Use a different email" }));
+    vi.mocked(requestOtp).mockResolvedValue("sign_in");
+    await user.clear(screen.getByLabelText(/work email/i));
+    await user.type(screen.getByLabelText(/work email/i), "ravi.emp@acme.test");
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    expect(await screen.findByRole("heading", { name: "Enter your code" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/6-digit code/i), "123456");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(verifyOtp).toHaveBeenCalled());
+    expect(confirmEmailChange).not.toHaveBeenCalled();
   });
 });

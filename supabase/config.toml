@@ -47,6 +47,19 @@ additional_redirect_urls = ["http://localhost:8080"]
 # sends the WHOLE [auth] block, including the localhost site_url. Adding a value
 # here creates a reason to push a file that must not be pushed.
 
+# D79 — face and fingerprint sign-in, through Supabase Auth's own passkeys.
+# LOCAL ONLY: this file configures the local stack. Production is set in the
+# Supabase dashboard (Authentication -> Passkeys) with relying party ID
+# `neuvto.com`, and that ID must never change afterwards, because every passkey
+# is bound to it. See docs/operations/PASSKEYS.md.
+[auth.passkey]
+enabled = true
+
+[auth.webauthn]
+rp_display_name = "Neuvto"
+rp_id = "localhost"
+rp_origins = ["http://localhost:8080"]
+
 [auth.email]
 enable_signup = true
 # D8 — no passwords anywhere. Nothing to phish, forget, reuse, or leak.
@@ -55,10 +68,19 @@ secure_password_change = false
 max_frequency = "10s"
 otp_length = 6
 otp_expiry = 3600
+# D125 — an Employee Admin changes a person's work email, and the person
+# confirms it with a code sent to the NEW address only, on the sign-in page.
+# Not the old address too: the person may no longer have that mailbox, which is
+# often why the email is changing. Both are told once it is done.
+double_confirm_changes = false
 
 [auth.email.template.magic_link]
 subject = "Your Neuvto sign-in code"
 content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new Neuvto sign-in email"
+content_path = "./supabase/templates/email_change.html"
 
 # ── IMPORTANT, before this reaches customers ────────────────────────────────
 # Supabase's DEFAULT email template contains only a magic link — no code. A UI
@@ -119,6 +141,15 @@ verify_jwt = true
 # Read the header of supabase/functions/client-error/index.ts before changing
 # this — the bounds that make a public endpoint acceptable are described there,
 # and the one that matters is a separate 100-per-day ceiling in Postgres.
+verify_jwt = false
+
+[functions.email-change]
+# PUBLIC ON PURPOSE (D125): somebody confirming a new sign-in email is on the
+# sign-in page, with no session. Left at the default it returns 401 and nobody
+# can ever confirm a change. What bounds it is in the header of
+# supabase/functions/email-change/index.ts: nothing is sent to an address an
+# admin did not choose, five codes and five wrong codes per change, and the
+# database functions it calls are granted to service_role alone.
 verify_jwt = false
 
 [functions.demo-request]

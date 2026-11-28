@@ -7,6 +7,8 @@ import {
   accountStatus,
   requestOtp,
   verifyOtp,
+  confirmEmailChange,
+  finishEmailChange,
   signOut,
   getCurrentUser,
   acceptInvitation,
@@ -14,8 +16,11 @@ import {
   isPlatformAdmin,
   getSessionEmail,
 } from "@/platform/auth";
+import { deviceSupportsPasskeys, signInWithFaceOrFingerprint } from "@/platform/auth/passkeys";
+import { Fingerprint } from "lucide-react";
 import { isAppError } from "@/platform/errors";
 import { hardNavigate } from "@/platform/navigate";
+import { returnFor } from "@/platform/auth/return-to";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,12 +39,15 @@ export const Route = createFileRoute("/auth")({
   // string it knows nothing about.
   validateSearch: (
     s: Record<string, unknown>,
-  ): { next: string; invite?: string; reason?: "idle" | "absolute" } => ({
+  ): { next: string; invite?: string; reason?: "idle" | "absolute" | "revoked" } => ({
     next: typeof s.next === "string" ? s.next : "",
     invite: typeof s.invite === "string" && s.invite ? s.invite : undefined,
     // Why the last session ended. A URL parameter rather than transient state
     // because it has to survive the full page reload that sign-out performs.
-    reason: s.reason === "idle" || s.reason === "absolute" ? s.reason : undefined,
+    reason:
+      s.reason === "idle" || s.reason === "absolute" || s.reason === "revoked"
+        ? s.reason
+        : undefined,
   }),
   head: () => ({
     meta: [
@@ -132,7 +140,16 @@ type SignedInVariant = "invite" | "session";
 function AuthPage() {
   const { next, invite, reason } = Route.useSearch();
   const [step, setStep] = useState<Step>("email");
+  // D125: the code on its way confirms an admin's change to this person's
+  // sign-in email, not an ordinary sign-in.
+  const [changingEmail, setChangingEmail] = useState(false);
   const [busy, setBusy] = useState(false);
+  // D79. Offered only where the device can do it, so the button never exists
+  // just to fail. Asked once; the answer does not change during a visit.
+  const [passkeysHere, setPasskeysHere] = useState(false);
+  useEffect(() => {
+    void deviceSupportsPasskeys().then(setPasskeysHere);
+  }, []);
   const [checking, setChecking] = useState(true);
   const [joinError, setJoinError] = useState("");
 
@@ -317,8 +334,9 @@ function AuthPage() {
             setChecking(false);
             return;
           }
-          // `next` was given: they asked for a page and are entitled to it.
-          hardNavigate(safeNext(next));
+          // `next` was given: they asked for a page and are entitled to it,
+          // unless it was left behind by somebody else (return-to.ts).
+          hardNavigate(safeNext(returnFor(next, user.id)));
           return;
         }
         setChecking(false);
@@ -377,7 +395,8 @@ function AuthPage() {
       // other caller must already exist — see requestOtp for why this endpoint
       // used to create one for anybody who typed into the form, and why the
       // invitation case genuinely cannot be refused.
-      await requestOtp({ email }, { redeemingInvitation: Boolean(invite) });
+      const kind = await requestOtp({ email }, { redeemingInvitation: Boolean(invite) });
+      setChangingEmail(kind === "email_change");
       setStep("code");
       toast.success(`We sent a 6-digit code to ${email.trim()}`);
     } catch (err) {
@@ -397,38 +416,73 @@ function AuthPage() {
     e.preventDefault();
     setBusy(true);
     try {
-      await verifyOtp({ email, token: code });
-      const user = await getCurrentUser().catch(() => null);
-      if (user) {
-        // The address just proved is already in a workspace, so there is
-        // nothing for the invitation to do. Same rule as on arrival: say so
-        // rather than answering an invitation with a dashboard.
-        if (invite) {
-          showSignedIn(user.email, "invite", safeNext(next));
-          return;
-        }
-        hardNavigate(safeNext(next));
-        return;
-      }
-      // Signed in, but in no workspace yet — redeem the invitation, send staff
-      // to the console, or explain.
-      //
-      // No interstitial here, deliberately: somebody who has just typed a
-      // six-digit code has expressed intent as clearly as anybody ever does.
-      // This is the branch D42 depends on — staff MUST still land on the
-      // console after verifying, and deleting it is the likeliest way this
-      // change breaks the thing it was built to protect.
-      if (invite) {
-        await finish();
+      if (changingEmail) {
+        await confirmEmailChange({ email, token: code });
+        toast.success(`You now sign in with ${email.trim()}.`);
       } else {
-        const staff = await staffDestination();
-        if (staff) hardNavigate(staff);
-        else setStep(await workspacelessStep());
+        await verifyOtp({ email, token: code });
       }
+      await afterSignIn();
     } catch (err) {
       fail(err);
     } finally {
       setBusy(false);
+    }
+  }
+
+  /**
+   * D79. Face or fingerprint, through a passkey. The device knows whose
+   * passkey it holds, so no email is asked for, and afterwards it is EXACTLY
+   * the email code's path: same workspace check, same staff routing (D42),
+   * same "you are nowhere" screens. A second post-sign-in path is how one of
+   * them quietly stops sending staff to the console.
+   *
+   * Cancelling the system prompt is not an error. It is somebody choosing the
+   * email code instead, so nothing is shown.
+   */
+  async function onPasskey() {
+    setBusy(true);
+    try {
+      if (await signInWithFaceOrFingerprint()) await afterSignIn();
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Where somebody goes once they have proved who they are, however they did. */
+  async function afterSignIn() {
+    // D125: a change to this address the confirming step did not finish is
+    // finished now, and every other device signed out.
+    await finishEmailChange();
+    const user = await getCurrentUser().catch(() => null);
+    if (user) {
+      // The address just proved is already in a workspace, so there is
+      // nothing for the invitation to do. Same rule as on arrival: say so
+      // rather than answering an invitation with a dashboard.
+      if (invite) {
+        showSignedIn(user.email, "invite", safeNext(next));
+        return;
+      }
+      // Not the page somebody else was signed out on (return-to.ts).
+      hardNavigate(safeNext(returnFor(next, user.id)));
+      return;
+    }
+    // Signed in, but in no workspace yet — redeem the invitation, send staff
+    // to the console, or explain.
+    //
+    // No interstitial here, deliberately: somebody who has just proved who they
+    // are has expressed intent as clearly as anybody ever does. This is the
+    // branch D42 depends on — staff MUST still land on the console after
+    // signing in, and deleting it is the likeliest way this change breaks the
+    // thing it was built to protect.
+    if (invite) {
+      await finish();
+    } else {
+      const staff = await staffDestination();
+      if (staff) hardNavigate(staff);
+      else setStep(await workspacelessStep());
     }
   }
 
@@ -458,10 +512,17 @@ function AuthPage() {
           data-testid={`signed-out-${reason}`}
           className="mb-6 rounded-md border border-border bg-muted px-4 py-3 text-sm text-muted-foreground"
         >
-          {reason === "idle"
-            ? "You were signed out after a period of inactivity."
-            : "You were signed out because your session reached its time limit."}{" "}
-          Sign in again to carry on.
+          {reason === "revoked" ? (
+            // D125: ended elsewhere, most often by confirming a new sign-in email.
+            "You were signed out on this device. If your sign-in email was changed, sign in with the new one."
+          ) : (
+            <>
+              {reason === "idle"
+                ? "You were signed out after a period of inactivity."
+                : "You were signed out because your session reached its time limit."}{" "}
+              Sign in again to carry on.
+            </>
+          )}
         </p>
       )}
 
@@ -498,15 +559,58 @@ function AuthPage() {
               {busy ? "Sending code…" : "Email me a code"}
             </button>
           </form>
+
+          {/* Not offered with an invitation: somebody redeeming one has never
+              signed in, so this device cannot hold a passkey for them yet. */}
+          {passkeysHere && !invite && (
+            <div className="mt-6">
+              <div className="flex items-center gap-3 text-caption text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                or
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <button
+                type="button"
+                onClick={() => void onPasskey()}
+                disabled={busy}
+                data-testid="sign-in-passkey"
+                className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-md border border-border-strong bg-card px-4 text-sm font-medium hover:bg-muted disabled:opacity-60"
+              >
+                <Fingerprint className="size-5" aria-hidden />
+                Sign in with face or fingerprint
+              </button>
+              <p className="mt-2 text-center text-caption text-muted-foreground">
+                Works once you have set it up on this device, from Sign-in and security.
+              </p>
+            </div>
+          )}
         </>
       )}
 
       {step === "code" && (
         <>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Enter your code</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Sent to <span className="text-foreground">{email}</span>. It expires shortly.
-          </p>
+          {changingEmail ? (
+            <>
+              <h1 className="font-display text-2xl font-semibold tracking-tight">
+                Confirm your new sign-in email
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Your administrator changed your sign-in email to{" "}
+                <span className="text-foreground">{email.trim()}</span>. Enter the code we sent
+                there to confirm it. You'll then sign in with this address, and be signed out on
+                every other device.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="font-display text-2xl font-semibold tracking-tight">
+                Enter your code
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Sent to <span className="text-foreground">{email}</span>. It expires shortly.
+              </p>
+            </>
+          )}
 
           <form onSubmit={onVerify} className="mt-8 flex flex-col gap-4">
             <label className="flex flex-col gap-2 text-sm font-medium">
@@ -535,6 +639,7 @@ function AuthPage() {
               disabled={busy}
               onClick={() => {
                 setCode("");
+                setChangingEmail(false);
                 setStep("email");
               }}
               className="h-12 text-sm text-muted-foreground underline-offset-4 hover:underline"
